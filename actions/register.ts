@@ -4,7 +4,8 @@ import bcrypt from 'bcryptjs';
 import { redirect } from 'next/navigation';
 import { dbGet, dbRun } from '@/lib/db';
 import { validateDbConnection } from '@/lib/auth';
-import { getDefaultConnectionLabel, resolveDbConfig, useFirebird } from '@/lib/connection';
+import { nextOrgCode } from '@/lib/catalog';
+import { getDefaultConnectionLabel, getMysqlConfig, resolveDbConfig, useFirebird, useMysql } from '@/lib/connection';
 
 export async function registerAction(formData: FormData) {
   const dbConnection = (formData.get('db_connection') as string) || getDefaultConnectionLabel();
@@ -30,7 +31,7 @@ export async function registerAction(formData: FormData) {
   const connError = await validateDbConnection(dbConnection);
   if (connError) return { error: connError };
 
-  const config = useFirebird() ? resolveDbConfig(dbConnection) : undefined;
+  const config = useMysql() ? getMysqlConfig() : useFirebird() ? resolveDbConfig(dbConnection) : undefined;
 
   const existingOrg = await dbGet<{ id: number }>(config, 'SELECT id FROM organizations WHERE register = ?', [register]);
   if (existingOrg) {
@@ -40,12 +41,13 @@ export async function registerAction(formData: FormData) {
   const hash = bcrypt.hashSync(password, 10);
 
   try {
-    await dbRun(config, 'INSERT INTO organizations (register, name) VALUES (?, ?)', [register, orgName]);
+    const code = await nextOrgCode(config);
+    await dbRun(config, 'INSERT INTO organizations (register, name, code) VALUES (?, ?, ?)', [register, orgName, code]);
 
-    const org = await dbGet<{ id: number }>(config, 'SELECT id FROM organizations WHERE register = ?', [register]);
+    const org = await dbGet<{ code: string }>(config, 'SELECT code FROM organizations WHERE register = ?', [register]);
     if (!org) return { error: 'Байгууллага үүсгэхэд алдаа гарлаа' };
 
-    await dbRun(config, 'INSERT INTO users (org_id, username, password, full_name) VALUES (?, ?, ?, ?)', [org.id, username, hash, fullName]);
+    await dbRun(config, 'INSERT INTO users (org_code, username, password, full_name) VALUES (?, ?, ?, ?)', [org.code, username, hash, fullName]);
   } catch {
     return { error: 'Бүртгэл үүсгэхэд алдаа гарлаа. Хэрэглэгчийн нэр давхардаж байж магадгүй.' };
   }

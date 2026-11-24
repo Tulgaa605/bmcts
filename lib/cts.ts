@@ -146,6 +146,6 @@ export async function sendAssetAll(payload: unknown) {
   try {
     parsed = JSON.parse(responseText);
   } catch {
-  }
+  }             
   return { status, body: parsed, raw: responseText };
 }

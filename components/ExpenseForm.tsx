@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { createExpenseAction } from '@/actions/bm';
 
 type Item = { id: number; code: string; name: string; unit: string; initial_qty: number; current_qty: number; price: number };
-type OrgOpt = { id: number; name: string };
-type DestOpt = { id: number; kind: string; name: string };
+type OrgOpt = { id: number; name: string; code: string | null };
+type DestOpt = { id: number; kind: string; name: string; code: string | null };
 
 export default function ExpenseForm({
   docNo,
@@ -26,13 +26,13 @@ export default function ExpenseForm({
   const price = selected?.price ?? 0;
   const qtyNum = parseFloat(qty) || 0;
   const total = qtyNum * price;
-  const ready = !!selected && qtyNum > 0 && qtyNum <= (selected?.current_qty ?? 0) && !!destination;
-  const duureg = destinations.filter((d) => d.kind === 'duureg');
-  const sum = destinations.filter((d) => d.kind === 'sum');
+  const selectedCurrent = Number(selected?.current_qty) || 0;
+  const ready = !!selected && qtyNum > 0 && qtyNum <= selectedCurrent && !!destination;
+  const duureg = destinations.filter((d) => d.kind === 'duureg' && d.code);
+  const sum = destinations.filter((d) => d.kind === 'sum' && d.code);
 
   function onItemChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    const id = parseInt(e.target.value);
-    setSelected(items.find((i) => i.id === id) || null);
+    setSelected(items.find((i) => i.code === e.target.value) || null);
     setQty('');
   }
 
@@ -60,13 +60,17 @@ export default function ExpenseForm({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2">
           <label className={labelCls}>Бараа материал *</label>
-          <select name="item_id" required value={selected?.id ?? ''} onChange={onItemChange} className={selectCls}>
+          <select name="item_code" required value={selected?.code ?? ''} onChange={onItemChange} className={selectCls}>
             <option value="">— Бараа сонгох —</option>
-            {items.map((i) => (
-              <option key={i.id} value={i.id} disabled={i.current_qty <= 0}>
-                {i.code} · {i.name} {i.current_qty <= 0 ? '(үлдэгдэлгүй)' : `(эхний: ${i.initial_qty} / эцсийн: ${i.current_qty} ${i.unit})`}
-              </option>
-            ))}
+            {items.map((i) => {
+              const current = Number(i.current_qty) || 0;
+              const initial = Number(i.initial_qty) || 0;
+              return (
+                <option key={i.code} value={i.code} disabled={current <= 0}>
+                  {i.code} · {i.name} (эхний: {initial} / эцсийн: {current} {i.unit}{current <= 0 ? ' · үлдэгдэлгүй' : ''})
+                </option>
+              );
+            })}
           </select>
         </div>
 
@@ -77,7 +81,7 @@ export default function ExpenseForm({
             type="number"
             step="0.01"
             min="0.01"
-            max={selected?.current_qty || undefined}
+            max={selectedCurrent || undefined}
             required
             value={qty}
             onChange={(e) => setQty(e.target.value)}
@@ -95,22 +99,22 @@ export default function ExpenseForm({
             <option value="">— Сонгох —</option>
             {orgs.length > 0 && (
               <optgroup label="Салбар">
-                {orgs.map((o) => (
-                  <option key={o.id} value={`org:${o.id}`}>{o.name}</option>
+                {orgs.filter((o) => o.code).map((o) => (
+                  <option key={o.code} value={`org:${o.code}`}>{o.code} · {o.name}</option>
                 ))}
               </optgroup>
             )}
             {duureg.length > 0 && (
               <optgroup label="Дүүрэг">
                 {duureg.map((d) => (
-                  <option key={d.id} value={`dest:${d.id}`}>{d.name}</option>
+                  <option key={d.code} value={`dest:${d.code}`}>{d.code ? `${d.code} · ` : ''}{d.name}</option>
                 ))}
               </optgroup>
             )}
             {sum.length > 0 && (
               <optgroup label="Сум">
                 {sum.map((d) => (
-                  <option key={d.id} value={`dest:${d.id}`}>{d.name}</option>
+                  <option key={d.code} value={`dest:${d.code}`}>{d.code ? `${d.code} · ` : ''}{d.name}</option>
                 ))}
               </optgroup>
             )}

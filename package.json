@@ -21,6 +21,7 @@
     "better-sqlite3": "11.10.0",
     "chart.js": "^4.4.7",
     "iron-session": "^8.0.4",
+    "mysql2": "^3.24.6",
     "next": "^15.1.0",
     "node-firebird": "^1.1.10",
     "pm2": "^7.0.3",

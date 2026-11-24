@@ -15,6 +15,7 @@ type Row = {
   price: number;
   total: number;
   purpose: string;
+  dest_code: string | null;
   is_return: number | null;
 };
 
@@ -24,7 +25,7 @@ export default function ExpenseHistory({ records }: { records: Row[] }) {
     const s = q.trim().toLowerCase();
     if (!s) return records;
     return records.filter((r) =>
-      [r.doc_no, r.doc_date, r.item_code, r.item_name, r.purpose].join(' ').toLowerCase().includes(s)
+      [r.doc_no, r.doc_date, r.item_code, r.item_name, r.purpose, r.dest_code].join(' ').toLowerCase().includes(s)
     );
   }, [q, records]);
   const totalSum = filtered.filter((r) => !r.is_return).reduce((s, r) => s + (r.total || 0), 0);
@@ -49,7 +50,7 @@ export default function ExpenseHistory({ records }: { records: Row[] }) {
         <table className="w-full min-w-[720px] text-sm">
           <thead>
             <tr className="bg-slate-50 text-xs uppercase tracking-wide text-gray-500">
-              {['Дугаар', 'Огноо', 'Код', 'Бараа', 'Тоо', 'Нэгж', 'Үнэ', 'Нийт', 'Хаашаа', ''].map((h, idx) => (
+              {['Дугаар', 'Огноо', 'itemprice.code', 'Бараа', 'Тоо', 'Нэгж', 'Үнэ', 'Нийт', 'dest_code', 'Хаашаа', ''].map((h, idx) => (
                 <th key={idx} className={`px-4 py-3 font-semibold ${['Тоо', 'Үнэ', 'Нийт'].includes(h) ? 'text-right' : 'text-left'}`}>
                   {h}
                 </th>
@@ -59,7 +60,7 @@ export default function ExpenseHistory({ records }: { records: Row[] }) {
           <tbody className="divide-y divide-gray-100">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={10} className="px-4 py-12 text-center text-gray-400">
+                <td colSpan={11} className="px-4 py-12 text-center text-gray-400">
                   {records.length === 0
                     ? 'Одоогоор зарлагын бичлэг алга. Баруун дээд «Зарлага бүртгэх» товчоор бүртгэнэ.'
                     : 'Хайлтад тохирох бичлэг алга.'}
@@ -76,6 +77,7 @@ export default function ExpenseHistory({ records }: { records: Row[] }) {
                   <td className="px-4 py-3 text-gray-500">{r.unit}</td>
                   <td className="px-4 py-3 text-right text-gray-600">{r.price.toLocaleString()}</td>
                   <td className="px-4 py-3 text-right font-semibold text-nebo-primary">{r.total.toLocaleString()}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-gray-500">{r.dest_code || '—'}</td>
                   <td className="px-4 py-3">
                     <span className={`rounded-full px-2.5 py-0.5 text-xs ${r.is_return ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-gray-600'}`}>
                       {r.purpose || '—'}

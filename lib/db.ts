@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
-import { DbConnectionConfig, useFirebird } from './connection';
+import { DbConnectionConfig, useFirebird, useMysql } from './connection';
 import { fbExec, fbGet, fbQuery, fbRun } from './firebird';
+import { mysqlGet, mysqlQuery, mysqlRun } from './mysql';
 import { sqliteDb, sqliteExec, sqliteGet, sqliteLastId, sqliteQuery, sqliteRun } from './sqlite';
 
 const FB_SCHEMA = `
@@ -169,15 +170,23 @@ async function seedFbData(config: DbConnectionConfig) {
   }
 }
 
-function adaptSql(sql: string, firebird: boolean): string {
-  if (!firebird) return sql;
-  return sql
-    .replace(/strftime\('%Y', doc_date\)/gi, 'EXTRACT(YEAR FROM doc_date)')
-    .replace(/strftime\('%Y',doc_date\)/gi, 'EXTRACT(YEAR FROM doc_date)');
+function adaptSql(sql: string): string {
+  if (useFirebird()) {
+    return sql
+      .replace(/strftime\('%Y', doc_date\)/gi, 'EXTRACT(YEAR FROM doc_date)')
+      .replace(/strftime\('%Y',doc_date\)/gi, 'EXTRACT(YEAR FROM doc_date)');
+  }
+  if (useMysql()) {
+    return sql
+      .replace(/strftime\('%Y', doc_date\)/gi, 'YEAR(doc_date)')
+      .replace(/strftime\('%Y',doc_date\)/gi, 'YEAR(doc_date)');
+  }
+  return sql;
 }
 
 export async function dbGet<T>(config: DbConnectionConfig | undefined, sql: string, params: unknown[] = []): Promise<T | undefined> {
-  const q = adaptSql(sql, useFirebird() && !!config);
+  const q = adaptSql(sql);
+  if (useMysql() && config) return mysqlGet<T>(config, q, params);
   if (useFirebird() && config) {
     await ensureFbSchema(config);
     return fbGet<T>(config, q, params);
@@ -186,7 +195,8 @@ export async function dbGet<T>(config: DbConnectionConfig | undefined, sql: stri
 }
 
 export async function dbAll<T>(config: DbConnectionConfig | undefined, sql: string, params: unknown[] = []): Promise<T[]> {
-  const q = adaptSql(sql, useFirebird() && !!config);
+  const q = adaptSql(sql);
+  if (useMysql() && config) return mysqlQuery<T>(config, q, params);
   if (useFirebird() && config) {
     await ensureFbSchema(config);
     return fbQuery<T>(config, q, params);
@@ -195,7 +205,11 @@ export async function dbAll<T>(config: DbConnectionConfig | undefined, sql: stri
 }
 
 export async function dbRun(config: DbConnectionConfig | undefined, sql: string, params: unknown[] = []): Promise<void> {
-  const q = adaptSql(sql, useFirebird() && !!config);
+  const q = adaptSql(sql);
+  if (useMysql() && config) {
+    await mysqlRun(config, q, params);
+    return;
+  }
   if (useFirebird() && config) {
     await ensureFbSchema(config);
     await fbRun(config, q, params);
@@ -205,6 +219,10 @@ export async function dbRun(config: DbConnectionConfig | undefined, sql: string,
 }
 
 export async function dbInsert(config: DbConnectionConfig | undefined, sql: string, params: unknown[] = []): Promise<number> {
+  const q = adaptSql(sql);
+  if (useMysql() && config) {
+    return mysqlRun(config, q, params);
+  }
   await dbRun(config, sql, params);
   if (useFirebird() && config) {
     const row = await fbGet<{ id: number }>(config, 'SELECT MAX(id) as id FROM bm_expense');
@@ -213,30 +231,76 @@ export async function dbInsert(config: DbConnectionConfig | undefined, sql: stri
   return sqliteLastId();
 }
 
-export async function updateItemQty(config: DbConnectionConfig | undefined, itemId: number) {
-  const item = await dbGet<{ initial_qty: number }>(config, 'SELECT initial_qty FROM bm_items WHERE id = ?', [itemId]);
+export const LIVE_CURRENT_QTY = `(
+  COALESCE(v.initial_qty, 0)
+  + COALESCE((SELECT SUM(x.qty) FROM bm_income x WHERE x.org_code = v.org_code AND x.item_code = v.code AND (x.dest_code IS NULL OR x.dest_code = v.destination_code OR x.dest_code = v.org_code)), 0)
+  + COALESCE((SELECT SUM(x.qty) FROM bm_expense x WHERE x.org_code = v.org_code AND x.item_code = v.code AND (x.destination_code IS NULL OR x.destination_code = v.destination_code OR x.destination_code = v.org_code) AND COALESCE(x.is_return,0)=1), 0)
+  - COALESCE((SELECT SUM(x.qty) FROM bm_expense x WHERE x.org_code = v.org_code AND x.item_code = v.code AND (x.destination_code IS NULL OR x.destination_code = v.destination_code OR x.destination_code = v.org_code) AND COALESCE(x.is_return,0)=0), 0)
+)`;
+
+export async function updateItemQty(
+  config: DbConnectionConfig | undefined,
+  orgCode: string,
+  itemCode: string,
+  destinationCode?: string | null
+) {
+  const dest = destinationCode || orgCode;
+  let item = await dbGet<{ id: number; initial_qty: number; destination_code: string | null }>(
+    config,
+    'SELECT id, initial_qty, destination_code FROM bm_items WHERE org_code = ? AND item_code = ? AND destination_code = ?',
+    [orgCode, itemCode, dest]
+  );
+  if (!item) {
+    item = await dbGet<{ id: number; initial_qty: number; destination_code: string | null }>(
+      config,
+      'SELECT id, initial_qty, destination_code FROM bm_items WHERE org_code = ? AND item_code = ?',
+      [orgCode, itemCode]
+    );
+  }
   if (!item) return;
+  const stockDest = item.destination_code || dest;
 
-  const income = (await dbGet<{ s: number }>(config, 'SELECT COALESCE(SUM(qty),0) as s FROM bm_income WHERE item_id = ?', [itemId]))?.s || 0;
-  const sales = (await dbGet<{ s: number }>(config, 'SELECT COALESCE(SUM(qty),0) as s FROM bm_sales WHERE item_id = ?', [itemId]))?.s || 0;
-  const expense = (await dbGet<{ s: number }>(config, 'SELECT COALESCE(SUM(qty),0) as s FROM bm_expense WHERE item_id = ? AND COALESCE(is_return,0) = 0', [itemId]))?.s || 0;
-  const returned = (await dbGet<{ s: number }>(config, 'SELECT COALESCE(SUM(qty),0) as s FROM bm_expense WHERE item_id = ? AND COALESCE(is_return,0) = 1', [itemId]))?.s || 0;
-  const typeCol = useFirebird() && config ? 'load_type' : 'type';
-  const loads = (await dbGet<{ s: number }>(config, `SELECT COALESCE(SUM(qty),0) as s FROM bm_loading WHERE item_id = ? AND ${typeCol}='load'`, [itemId]))?.s || 0;
-  const unloads = (await dbGet<{ s: number }>(config, `SELECT COALESCE(SUM(qty),0) as s FROM bm_loading WHERE item_id = ? AND ${typeCol}='unload'`, [itemId]))?.s || 0;
+  const n = (v: unknown) => Number(v) || 0;
+  const income =
+    (
+      await dbGet<{ s: number }>(
+        config,
+        'SELECT COALESCE(SUM(qty),0) as s FROM bm_income WHERE org_code = ? AND item_code = ? AND (dest_code IS NULL OR dest_code = ? OR dest_code = ?)',
+        [orgCode, itemCode, stockDest, orgCode]
+      )
+    )?.s || 0;
+  const expense =
+    (
+      await dbGet<{ s: number }>(
+        config,
+        'SELECT COALESCE(SUM(qty),0) as s FROM bm_expense WHERE org_code = ? AND item_code = ? AND (destination_code IS NULL OR destination_code = ? OR destination_code = ?) AND COALESCE(is_return,0) = 0',
+        [orgCode, itemCode, stockDest, orgCode]
+      )
+    )?.s || 0;
+  const returned =
+    (
+      await dbGet<{ s: number }>(
+        config,
+        'SELECT COALESCE(SUM(qty),0) as s FROM bm_expense WHERE org_code = ? AND item_code = ? AND (destination_code IS NULL OR destination_code = ? OR destination_code = ?) AND COALESCE(is_return,0) = 1',
+        [orgCode, itemCode, stockDest, orgCode]
+      )
+    )?.s || 0;
 
-  const currentQty = item.initial_qty + income + loads + returned - sales - expense - unloads;
-  await dbRun(config, 'UPDATE bm_items SET current_qty = ? WHERE id = ?', [currentQty, itemId]);
+  const currentQty = n(item.initial_qty) + n(income) + n(returned) - n(expense);
+  await dbRun(config, 'UPDATE bm_items SET destination_code = ?, current_qty = ? WHERE id = ?', [
+    stockDest,
+    currentQty,
+    item.id,
+  ]);
 }
 
-export async function nextDocNo(config: DbConnectionConfig | undefined, prefix: string, orgId: number) {
+export async function nextDocNo(config: DbConnectionConfig | undefined, prefix: string, ocode: string) {
   const year = new Date().getFullYear();
   const tables: Record<string, string> = {
-    ORL: 'bm_income', ZAR: 'bm_expense', BOR: 'bm_sales',
-    SHL: 'bm_transfers', TOO: 'bm_inventory', ACH: 'bm_loading',
+    ORL: 'bm_income', ZAR: 'bm_expense',
   };
   const table = tables[prefix] || 'bm_income';
-  const count = (await dbGet<{ c: number }>(config, `SELECT COUNT(*) as c FROM ${table} WHERE org_id = ?`, [orgId]))?.c || 0;
+  const count = (await dbGet<{ c: number }>(config, `SELECT COUNT(*) as c FROM ${table} WHERE org_code = ?`, [ocode]))?.c || 0;
   return `${prefix}-${year}-${String(count + 1).padStart(4, '0')}`;
 }
 

@@ -2,8 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireUser, getDbConfig } from '@/lib/auth';
-import { dbAll, dbGet, dbRun, updateItemQty } from '@/lib/db';
+import { dbAll, updateItemQty } from '@/lib/db';
 import { CtsDetailItem, fetchAssetDetails, sendAssetAll, sendAssetItem } from '@/lib/cts';
+import { upsertCatalogItem } from '@/lib/catalog';
 
 function currentPeriod() {
   const now = new Date();
@@ -12,7 +13,7 @@ function currentPeriod() {
 
 async function upsertCtsItem(
   config: Awaited<ReturnType<typeof getDbConfig>>,
-  orgId: number,
+  orgCode: string,
   code: string,
   detail: CtsDetailItem,
   initialQty?: number
@@ -22,25 +23,14 @@ async function upsertCtsItem(
   const price = Number(detail.une) || 0;
   const qty = initialQty != null && initialQty > 0 ? initialQty : detail.qty || 0;
 
-  const existing = await dbGet<{ id: number }>(
-    config,
-    'SELECT id FROM bm_items WHERE org_id = ? AND code = ?',
-    [orgId, code]
-  );
-  if (existing) {
-    await dbRun(
-      config,
-      'UPDATE bm_items SET name = ?, unit = ?, initial_qty = ?, initial_price = ? WHERE id = ?',
-      [name, unit, qty, price, existing.id]
-    );
-    await updateItemQty(config, existing.id);
-  } else {
-    await dbRun(
-      config,
-      'INSERT INTO bm_items (org_id, code, name, unit, initial_qty, initial_price, current_qty) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [orgId, code, name, unit, qty, price, qty]
-    );
-  }
+  const stock = await upsertCatalogItem(config, orgCode, {
+    code,
+    name,
+    unit,
+    initial_qty: qty,
+    initial_price: price,
+  });
+  await updateItemQty(config, stock.org_code, stock.item_code, stock.destination_code);
   return name;
 }
 
@@ -67,7 +57,7 @@ export async function importCtsItemAction(raw: string, initialQty = 0) {
   try {
     const detail = await fetchAssetDetails({ raw: code, year, month, deviceId: 'WEB' });
     if (!detail) return { error: 'CT-ээс мэдээлэл олдсонгүй (QR/код буруу)' };
-    const name = await upsertCtsItem(config, user.org_id, detail.code || code, detail, Number(initialQty) || undefined);
+    const name = await upsertCtsItem(config, user.org_code, detail.code || code, detail, Number(initialQty) || undefined);
     revalidatePath('/bm/expense');
     revalidatePath('/bm/items');
     revalidatePath('/bm/report');
@@ -97,7 +87,7 @@ export async function importCtsItemsAction(rawList: string, initialQty = 0) {
         errors.push(`${code}: олдсонгүй`);
         continue;
       }
-      await upsertCtsItem(config, user.org_id, detail.code || code, detail, Number(initialQty) || undefined);
+      await upsertCtsItem(config, user.org_code, detail.code || code, detail, Number(initialQty) || undefined);
       count++;
     } catch (err) {
       errors.push(`${code}: ${err instanceof Error ? err.message : 'алдаа'}`);
@@ -116,7 +106,8 @@ export async function importCtsItemsAction(rawList: string, initialQty = 0) {
 export async function refreshCtsItemsAction() {
   const user = await requireUser();
   const config = await getDbConfig();
-  const items = await dbAll<{ code: string }>(config, 'SELECT code FROM bm_items WHERE org_id = ?', [user.org_id]);
+  const ocode = user.org_code;
+  const items = await dbAll<{ code: string }>(config, 'SELECT item_code as code FROM bm_items WHERE org_code = ?', [ocode]);
   if (items.length === 0) return { error: 'Эхлээд CT код/QR-аа оруулна уу' };
   const list = items.map((i) => i.code).join('\n');
   return importCtsItemsAction(list);

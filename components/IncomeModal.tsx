@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import CalcTotalForm from '@/components/CalcTotalForm';
 import { createIncomeAction } from '@/actions/bm';
+import { useKeepModal } from '@/lib/use-keep-modal';
 
 type Item = { id: number; code: string; name: string; unit: string };
 
@@ -15,26 +15,13 @@ export default function IncomeModal({
   today: string;
   items: Item[];
 }) {
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
-    };
-  }, [open]);
+  const { open, openModal, closeModal } = useKeepModal('income');
 
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={openModal}
         className="rounded-lg bg-nebo-primary px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-nebo-dark"
       >
         Орлого бүртгэх
@@ -42,13 +29,13 @@ export default function IncomeModal({
 
       {open && (
         <div className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-4">
-          <button type="button" aria-label="Хаах" className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
+          <div className="absolute inset-0 bg-black/40" />
           <div className="relative z-[81] max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl sm:max-w-3xl sm:rounded-2xl sm:p-6">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h3 className="text-base font-bold text-gray-800">Орлого бүртгэх</h3>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={closeModal}
                 className="rounded-md border border-gray-200 px-3 py-1.5 text-sm text-gray-600 hover:bg-slate-50"
               >
                 Хаах
@@ -70,10 +57,10 @@ export default function IncomeModal({
                   </div>
                   <div className="sm:col-span-2">
                     <label className="mb-1 block text-xs font-semibold text-gray-500">Бараа</label>
-                    <select name="item_id" required className="input-field">
+                    <select name="item_code" required className="input-field">
                       <option value="">Сонгох...</option>
                       {items.map((i) => (
-                        <option key={i.id} value={i.id}>{i.code} - {i.name} ({i.unit})</option>
+                        <option key={i.code} value={i.code}>{i.code} - {i.name} ({i.unit})</option>
                       ))}
                     </select>
                   </div>

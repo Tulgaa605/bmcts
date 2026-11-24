@@ -15,19 +15,19 @@ export default async function DashboardPage() {
   const user = await requireUser();
   const config = await getDbConfig();
   const year = new Date().getFullYear();
-  const orgId = user.org_id;
+  const ocode = user.org_code;
 
   const monthlyIncome = Array(12).fill(0);
   const monthlyExpense = Array(12).fill(0);
 
-  const incomes = await dbAll<{ doc_date: string; total: number }>(config, "SELECT doc_date, total FROM bm_income WHERE org_id = ? AND strftime('%Y', doc_date) = ?", [orgId, String(year)]);
+  const incomes = await dbAll<{ doc_date: string; total: number }>(config, "SELECT doc_date, total FROM bm_income WHERE org_code = ? AND strftime('%Y', doc_date) = ?", [ocode, String(year)]);
   incomes.forEach((r) => { monthlyIncome[parseInt(r.doc_date.split('-')[1], 10) - 1] += r.total; });
 
-  const expenses = await dbAll<{ doc_date: string; total: number }>(config, "SELECT doc_date, total FROM bm_expense WHERE org_id = ? AND COALESCE(is_return,0)=0 AND strftime('%Y', doc_date) = ?", [orgId, String(year)]);
+  const expenses = await dbAll<{ doc_date: string; total: number }>(config, "SELECT doc_date, total FROM bm_expense WHERE org_code = ? AND COALESCE(is_return,0)=0 AND strftime('%Y', doc_date) = ?", [ocode, String(year)]);
   expenses.forEach((r) => { monthlyExpense[parseInt(r.doc_date.split('-')[1], 10) - 1] += r.total; });
 
-  const itemCount = (await dbGet<{ c: number }>(config, 'SELECT COUNT(*) as c FROM bm_items WHERE org_id = ?', [orgId]))?.c || 0;
-  const stockValue = (await dbGet<{ t: number }>(config, 'SELECT COALESCE(SUM(current_qty * initial_price),0) as t FROM bm_items WHERE org_id = ?', [orgId]))?.t || 0;
+  const itemCount = (await dbGet<{ c: number }>(config, 'SELECT COUNT(*) as c FROM bm_items WHERE org_code = ?', [ocode]))?.c || 0;
+  const stockValue = (await dbGet<{ t: number }>(config, 'SELECT COALESCE(SUM(current_qty * initial_price),0) as t FROM v_bm_items WHERE org_code = ?', [ocode]))?.t || 0;
 
   return (
     <>

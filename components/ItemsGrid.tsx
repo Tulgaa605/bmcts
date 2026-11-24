@@ -20,8 +20,10 @@ type ItemRow = {
   code: string;
   name: string;
   unit: string;
+  destination_code: string | null;
   initial_qty: number;
   current_qty: number;
+  initial_price: number;
 };
 
 export default function ItemsGrid({ rows }: { rows: ItemRow[] }) {
@@ -37,19 +39,29 @@ export default function ItemsGrid({ rows }: { rows: ItemRow[] }) {
       { field: 'code', header: 'Код' },
       { field: 'name', header: 'Нэр' },
       { field: 'unit', header: 'Нэгж' },
+      { field: 'destination_code', header: 'destination_code' },
       { field: 'initial_qty', header: 'Эхний үлдэгдэл' },
       { field: 'current_qty', header: 'Эцсийн үлдэгдэл' },
+      { field: 'initial_price', header: 'Үнэ' },
     ],
     []
   );
 
   const columnDefs = useMemo<ColDef<ItemRow>[]>(
     () => [
-      { field: 'code', headerName: 'Код', flex: 1, minWidth: 110, filter: true },
-      { field: 'name', headerName: 'Нэр', flex: 1, minWidth: 120, filter: true },
-      { field: 'unit', headerName: 'Нэгж', flex: 1, minWidth: 80 },
-      { field: 'initial_qty', headerName: 'Эхний үлдэгдэл', flex: 1, minWidth: 120, type: 'numericColumn' },
-      { field: 'current_qty', headerName: 'Эцсийн үлдэгдэл', flex: 1, minWidth: 120, type: 'numericColumn' },
+      { field: 'code', headerName: 'itemprice.code', flex: 1, minWidth: 110, filter: true },
+      { field: 'name', headerName: 'Нэр', flex: 1, minWidth: 140, filter: true },
+      { field: 'unit', headerName: 'Нэгж', width: 80 },
+      { field: 'destination_code', headerName: 'destination_code', width: 140, filter: true },
+      { field: 'initial_qty', headerName: 'Эхний үлдэгдэл', width: 130, type: 'numericColumn' },
+      { field: 'current_qty', headerName: 'Эцсийн үлдэгдэл', width: 130, type: 'numericColumn' },
+      {
+        field: 'initial_price',
+        headerName: 'Үнэ',
+        width: 110,
+        type: 'numericColumn',
+        valueFormatter: (p) => (p.value != null ? Number(p.value).toLocaleString() : ''),
+      },
       {
         headerName: 'Үйлдэл',
         width: 100,

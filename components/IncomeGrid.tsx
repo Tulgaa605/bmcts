@@ -19,6 +19,9 @@ type IncomeRow = {
   id: number;
   doc_no: string;
   doc_date: string;
+  org_code: string | null;
+  dest_code: string | null;
+  source_destination_code: string | null;
   item_code: string;
   item_name: string;
   unit: string;
@@ -40,12 +43,13 @@ export default function IncomeGrid({ rows }: { rows: IncomeRow[] }) {
     () => [
       { field: 'doc_no', header: 'Дугаар' },
       { field: 'doc_date', header: 'Огноо' },
-      { field: 'item_code', header: 'Код' },
+      { field: 'org_code', header: 'org_code' },
+      { field: 'item_code', header: 'itemprice.code' },
       { field: 'item_name', header: 'Бараа' },
       { field: 'qty', header: 'Тоо' },
-      { field: 'unit', header: 'Нэгж' },
-      { field: 'price', header: 'Үнэ' },
       { field: 'total', header: 'Нийт' },
+      { field: 'dest_code', header: 'dest_code' },
+      { field: 'source_destination_code', header: 'source_destination_code' },
       { field: 'supplier', header: 'Хаанаас' },
     ],
     []
@@ -53,27 +57,22 @@ export default function IncomeGrid({ rows }: { rows: IncomeRow[] }) {
 
   const columnDefs = useMemo<ColDef<IncomeRow>[]>(
     () => [
-      { field: 'doc_no', headerName: 'Дугаар', width: 130, filter: true },
+      { field: 'doc_no', headerName: 'Дугаар', width: 120, filter: true },
       { field: 'doc_date', headerName: 'Огноо', width: 110 },
-      { field: 'item_code', headerName: 'Код', width: 100, filter: true },
-      { field: 'item_name', headerName: 'Бараа', flex: 1, minWidth: 160, filter: true },
-      { field: 'qty', headerName: 'Тоо', width: 90, type: 'numericColumn' },
-      { field: 'unit', headerName: 'Нэгж', width: 80 },
+      { field: 'org_code', headerName: 'org_code', width: 100, filter: true },
+      { field: 'item_code', headerName: 'itemprice.code', width: 120, filter: true },
+      { field: 'item_name', headerName: 'Бараа', flex: 1, minWidth: 140, filter: true },
+      { field: 'qty', headerName: 'Тоо', width: 80, type: 'numericColumn' },
       {
-        field: 'price',
-        headerName: 'Үнэ',
+        field: 'total',
+        headerName: 'Нийт',
         width: 110,
         type: 'numericColumn',
         valueFormatter: (p) => (p.value != null ? Number(p.value).toLocaleString() : ''),
       },
-      {
-        field: 'total',
-        headerName: 'Нийт',
-        width: 120,
-        type: 'numericColumn',
-        valueFormatter: (p) => (p.value != null ? Number(p.value).toLocaleString() : ''),
-      },
-      { field: 'supplier', headerName: 'Хаанаас', width: 180, filter: true },
+      { field: 'dest_code', headerName: 'dest_code', width: 110, filter: true },
+      { field: 'source_destination_code', headerName: 'source_dest', width: 120, filter: true },
+      { field: 'supplier', headerName: 'Хаанаас', width: 140, filter: true },
       {
         headerName: 'Үйлдэл',
         width: 100,

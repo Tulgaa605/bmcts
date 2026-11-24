@@ -51,6 +51,35 @@ export function resolveDbConfig(connection?: string): DbConnectionConfig {
   };
 }
 
+export type DbMode = 'sqlite' | 'mysql' | 'firebird';
+
+export function dbMode(): DbMode {
+  const mode = (process.env.DB_MODE || 'sqlite').toLowerCase();
+  if (mode === 'mysql') return 'mysql';
+  if (mode === 'firebird') return 'firebird';
+  return 'sqlite';
+}
+
+export function useMysql() {
+  return dbMode() === 'mysql';
+}
+
 export function useFirebird() {
-  return process.env.DB_MODE !== 'sqlite';
+  return dbMode() === 'firebird';
+}
+
+export function getMysqlConfig(): DbConnectionConfig {
+  const host = process.env.MYSQL_HOST || 'localhost';
+  const port = parseInt(process.env.MYSQL_PORT || '3306', 10) || 3306;
+  const database = process.env.MYSQL_DATABASE || 'nebo_bmcts';
+  const user = process.env.MYSQL_USER || 'root';
+  const password = process.env.MYSQL_PASSWORD || '';
+  return {
+    host,
+    port,
+    database,
+    user,
+    password,
+    label: `${host}:${port}/${database}`,
+  };
 }

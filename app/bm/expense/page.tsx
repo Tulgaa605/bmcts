@@ -3,19 +3,35 @@ import Alert from '@/components/Alert';
 import ExpenseModal from '@/components/ExpenseModal';
 import ExpenseHistory from '@/components/ExpenseHistory';
 import { getDbConfig, requireUser } from '@/lib/auth';
-import { dbAll, nextDocNo } from '@/lib/db';
+import { dbAll, LIVE_CURRENT_QTY, nextDocNo } from '@/lib/db';
 
 export default async function ExpensePage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
   const user = await requireUser();
   const config = await getDbConfig();
   const { msg } = await searchParams;
-  const records = await dbAll<{ id: number; doc_no: string; doc_date: string; item_code: string; item_name: string; unit: string; qty: number; price: number; total: number; purpose: string; is_return: number | null }>(config, `
-    SELECT e.*, b.code as item_code, b.name as item_name, b.unit FROM bm_expense e JOIN bm_items b ON e.item_id = b.id
-    WHERE e.org_id = ? ORDER BY e.doc_date DESC, e.id DESC`, [user.org_id]);
-  const items = await dbAll<{ id: number; code: string; name: string; unit: string; initial_qty: number; current_qty: number; price: number }>(config, 'SELECT id, code, name, unit, initial_qty, current_qty, initial_price as price FROM bm_items WHERE org_id = ? ORDER BY code', [user.org_id]);
-  const orgs = await dbAll<{ id: number; name: string }>(config, 'SELECT id, name FROM organizations WHERE id != ? ORDER BY name', [user.org_id]);
-  const destinations = await dbAll<{ id: number; kind: string; name: string }>(config, 'SELECT id, kind, name FROM bm_destinations ORDER BY kind, name');
-  const docNo = await nextDocNo(config, 'ZAR', user.org_id);
+  const ocode = user.org_code;
+  const records = await dbAll<{ id: number; doc_no: string; doc_date: string; item_code: string; item_name: string; unit: string; qty: number; price: number; total: number; purpose: string; dest_code: string | null; is_return: number | null }>(config, `
+    SELECT e.id, e.doc_no, e.doc_date, e.item_code, b.name as item_name, b.unit,
+      e.qty, e.price, e.total, e.purpose, e.dest_code, e.is_return
+    FROM bm_expense e
+    JOIN v_bm_items b ON b.org_code = e.org_code AND b.code = e.item_code
+      AND b.destination_code = COALESCE(e.destination_code, e.org_code)
+    WHERE e.org_code = ? ORDER BY e.doc_date DESC, e.id DESC`, [ocode]);
+  const items = await dbAll<{ id: number; code: string; name: string; unit: string; destination_code: string | null; initial_qty: number; current_qty: number; price: number }>(
+    config,
+    `SELECT v.id, v.code, v.name, v.unit, v.destination_code, v.initial_qty, ${LIVE_CURRENT_QTY} AS current_qty, v.initial_price as price FROM v_bm_items v WHERE v.org_code = ? ORDER BY v.code`,
+    [ocode]
+  );
+  const orgs = await dbAll<{ id: number; name: string; code: string | null }>(
+    config,
+    'SELECT id, name, code FROM organizations WHERE code != ? ORDER BY name',
+    [ocode]
+  );
+  const destinations = await dbAll<{ id: number; kind: string; name: string; code: string | null }>(
+    config,
+    'SELECT id, kind, name, code FROM bm_destinations ORDER BY kind, name'
+  );
+  const docNo = await nextDocNo(config, 'ZAR', ocode);
 
   return (
     <>
@@ -48,8 +64,10 @@ export default async function ExpensePage({ searchParams }: { searchParams: Prom
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
                   <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-gray-500">
-                    <th className="px-4 py-3">Код</th>
+                    <th className="px-4 py-3">itemprice.code</th>
                     <th className="px-4 py-3">Бараа</th>
+                    <th className="px-4 py-3">Нэгж</th>
+                    <th className="px-4 py-3">destination_code</th>
                     <th className="px-4 py-3 text-right">Эхний үлдэгдэл</th>
                     <th className="px-4 py-3 text-right">Эцсийн үлдэгдэл</th>
                   </tr>
@@ -59,8 +77,10 @@ export default async function ExpensePage({ searchParams }: { searchParams: Prom
                     <tr key={i.id} className="hover:bg-slate-50">
                       <td className="px-4 py-2 font-mono text-xs">{i.code}</td>
                       <td className="px-4 py-2">{i.name}</td>
-                      <td className="px-4 py-2 text-right">{i.initial_qty} {i.unit}</td>
-                      <td className="px-4 py-2 text-right font-semibold text-nebo-primary">{i.current_qty} {i.unit}</td>
+                      <td className="px-4 py-2 text-gray-600">{i.unit || 'ш'}</td>
+                      <td className="px-4 py-2 font-mono text-xs text-gray-500">{i.destination_code || '—'}</td>
+                      <td className="px-4 py-2 text-right">{Number(i.initial_qty) || 0}</td>
+                      <td className="px-4 py-2 text-right font-semibold text-nebo-primary">{Number(i.current_qty) || 0}</td>
                     </tr>
                   ))}
                 </tbody>

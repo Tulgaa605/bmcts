@@ -2,7 +2,7 @@ import { SessionOptions } from 'iron-session';
 
 export interface SessionUser {
   id: number;
-  org_id: number;
+  org_code: string;
   username: string;
   full_name: string;
   org_name: string;
