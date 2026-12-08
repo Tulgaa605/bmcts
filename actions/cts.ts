@@ -86,8 +86,7 @@ export async function importCtsItemsAction(rawList: string, initialQty = 0) {
       if (!detail) {
         errors.push(`${code}: олдсонгүй`);
         continue;
-      }
-      await upsertCtsItem(config, user.org_code, detail.code || code, detail, Number(initialQty) || undefined);
+      } 
       count++;
     } catch (err) {
       errors.push(`${code}: ${err instanceof Error ? err.message : 'алдаа'}`);

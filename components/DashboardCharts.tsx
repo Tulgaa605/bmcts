@@ -21,7 +21,7 @@ export default function DashboardCharts({ data }: { data: { monthlyIncome: numbe
           datasets: [
             { label: 'Орлого', data: data.monthlyIncome, borderColor: '#e74c3c', tension: 0.3 },
             { label: 'Зарлага', data: data.monthlyExpense, borderColor: '#3498db', tension: 0.3 },
-          ],
+          ], 
         }} options={opts} />
       </div>
       <div className="card">

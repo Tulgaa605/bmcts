@@ -50,7 +50,8 @@ export async function upsertCatalogItem(
       unit,
       code,
     ]);
-  } else {
+  } 
+  else {
     await dbRun(config, 'INSERT INTO itemprice (itemname_code, code, price, unit) VALUES (?, ?, ?, ?)', [
       nameRow.code,
       code,
